@@ -17,97 +17,7 @@ BOUND_Y_UPPER = 2
 BOUND_Y_LOWER = 1
 
 
-def create_platform(x, y, length, level):
-    for i in range(length):
-        level[y][x + i] = "G"
-
-    return level
-
-
-def store_platform(x, y, length, connected, graph):
-    n1 = graph.create_node((x, y - 1)).index
-
-    if length == 1:
-        n2 = n1
-    else:
-        n2 = graph.create_node((x + length - 1, y - 1)).index
-
-    platform = {
-        "x": x,
-        "y": y,
-        "length": length,
-        "connected": connected,  # No. of plaforms reachable from this platform <max=2>
-        "bound_x": (x - BOUND_X, x + length),  # Boundary for x coordinate
-        "bound_y": (y + BOUND_Y_LOWER, y - BOUND_Y_UPPER),  # Boundary for y coordinate
-        "left_node": n1,
-        "right_node": n2,
-    }
-
-    return platform
-
-
-def valid_platform(x, y, length, platforms) -> bool:
-    for platform in platforms:
-        if (
-            (x + length - 1 >= platform["bound_x"][0] and x <= platform["bound_x"][1])
-            and (y <= platform["bound_y"][0] and y >= platform["bound_y"][1])
-        ) or (
-            (
-                platform["x"] + platform["length"] - 1 >= x - BOUND_X
-                and platform["x"] <= x + length
-            )
-            and (
-                platform["y"] <= y + BOUND_Y_LOWER
-                and platform["y"] >= y - BOUND_Y_UPPER
-            )
-        ):
-            return False
-
-    return True
-
-
-def create_landing_nodes_and_edges(platforms, graph, level):
-    for platform in platforms:
-        node = graph.get_node_by_id(platform["left_node"])
-        x = node["pos"][0] - 1
-
-        for y in range(node["pos"][1] + 1, HEIGHT):
-            if level[y][x] == "G":
-                if not graph.node_exists((x, y - 1)):
-                    landing_node = graph.create_node((x, y - 1))
-                else:
-                    landing_node = graph.get_node_by_pos((x, y - 1))
-
-                bidirectional = abs(y - node["pos"][1]) <= 4
-                graph.create_edge(node.index, landing_node.index, bidirectional)
-                break
-
-        node = graph.get_node_by_id(platform["right_node"])
-        x = node["pos"][0] + 1
-
-        for y in range(node["pos"][1] + 1, HEIGHT):
-            if level[y][x] == "G":
-                if not graph.node_exists((x, y - 1)):
-                    landing_node = graph.create_node((x, y - 1))
-                else:
-                    landing_node = graph.get_node_by_pos((x, y - 1))
-
-                bidirectional = abs(y - node["pos"][1]) <= 4
-                graph.create_edge(node.index, landing_node.index, bidirectional)
-                break
-
-
-def create_platform_edges(platforms, graph):
-    for platform in platforms:
-        node_index = platform["left_node"]
-        y = platform["y"] - 1
-        for x in range(platform["x"] + 1, platform["x"] + platform["length"]):
-            if graph.node_exists((x, y)):
-                temp = graph.get_node_by_pos((x, y))
-                graph.create_edge(node_index, temp.index)
-                node = temp
-
-
+# Main function for populating the container
 def populate_container():
     level = []
     graph = LevelGraph()
@@ -178,6 +88,7 @@ def populate_container():
 
     create_landing_nodes_and_edges(platforms, graph, level)
     create_platform_edges(platforms, graph)
+    ellipses = create_ellipses(platforms)
     level = mark_nodes(graph, level)
 
     print("Total platforms: ", platform_count)
@@ -185,21 +96,112 @@ def populate_container():
 
     print("Total nodes: ", graph.graph.vcount())
     print("Total edges: ", graph.graph.ecount())
+    print("Total ellipses: ", len(ellipses) * 3)
 
     level = ["".join(row) for row in level]
 
-    return level, graph
+    return level, graph, ellipses
 
 
-def mark_nodes(graph, level):
-    for node in graph.get_nodes():
-        pos = node["pos"]
-        level[pos[1]][pos[0]] = "M"
-        level[pos[1]][pos[0]] = "M"
+# PLATFORM MANAGEMENT
+# Checks if the given platform coordinates are valid or not i.e. within the player's reach but outside all existing platforms' boundary
+def valid_platform(x, y, length, platforms) -> bool:
+    for platform in platforms:
+        if (
+            (x + length - 1 >= platform["bound_x"][0] and x <= platform["bound_x"][1])
+            and (y <= platform["bound_y"][0] and y >= platform["bound_y"][1])
+        ) or (
+            (
+                platform["x"] + platform["length"] - 1 >= x - BOUND_X
+                and platform["x"] <= x + length
+            )
+            and (
+                platform["y"] <= y + BOUND_Y_LOWER
+                and platform["y"] >= y - BOUND_Y_UPPER
+            )
+        ):
+            return False
+
+    return True
+
+
+# Marks the ground tiles for the given platform in the final level layout
+def create_platform(x, y, length, level):
+    for i in range(length):
+        level[y][x + i] = "G"
 
     return level
 
 
+# Stores the platform as a dictionary for other uses
+def store_platform(x, y, length, connected, graph):
+    n1 = graph.create_node((x, y - 1)).index
+
+    if length == 1:
+        n2 = n1
+    else:
+        n2 = graph.create_node((x + length - 1, y - 1)).index
+
+    platform = {
+        "x": x,
+        "y": y,
+        "length": length,
+        "connected": connected,  # No. of plaforms reachable from this platform <max=2>
+        "bound_x": (x - BOUND_X, x + length),  # Boundary for x coordinate
+        "bound_y": (y + BOUND_Y_LOWER, y - BOUND_Y_UPPER),  # Boundary for y coordinate
+        "left_node": n1,
+        "right_node": n2,
+    }
+
+    return platform
+
+
+# GRAPH MANAGEMENT
+# Creates graph nodes at the end of platforms and on tiles where the player can reach by falling straight down(landing nodes) and connect the landing nodes to source via graph edges
+def create_landing_nodes_and_edges(platforms, graph, level):
+    for platform in platforms:
+        node = graph.get_node_by_id(platform["left_node"])
+        x = node["pos"][0] - 1
+
+        for y in range(node["pos"][1] + 1, HEIGHT):
+            if level[y][x] == "G":
+                if not graph.node_exists((x, y - 1)):
+                    landing_node = graph.create_node((x, y - 1))
+                else:
+                    landing_node = graph.get_node_by_pos((x, y - 1))
+
+                bidirectional = abs(y - node["pos"][1]) <= 4
+                graph.create_edge(node.index, landing_node.index, bidirectional)
+                break
+
+        node = graph.get_node_by_id(platform["right_node"])
+        x = node["pos"][0] + 1
+
+        for y in range(node["pos"][1] + 1, HEIGHT):
+            if level[y][x] == "G":
+                if not graph.node_exists((x, y - 1)):
+                    landing_node = graph.create_node((x, y - 1))
+                else:
+                    landing_node = graph.get_node_by_pos((x, y - 1))
+
+                bidirectional = abs(y - node["pos"][1]) <= 4
+                graph.create_edge(node.index, landing_node.index, bidirectional)
+                break
+
+
+# Connects all the nodes on each platform via bidirectional edges
+def create_platform_edges(platforms, graph):
+    for platform in platforms:
+        node_index = platform["left_node"]
+        y = platform["y"] - 1
+        for x in range(platform["x"] + 1, platform["x"] + platform["length"]):
+            if graph.node_exists((x, y)):
+                temp = graph.get_node_by_pos((x, y))
+                graph.create_edge(node_index, temp.index)
+                node = temp
+
+
+# Draws the edges on screen for visualization fo the graph that is being created. This is used solely for debugging and understanding
 def draw_edges(screen, graph):
     for edge in graph.get_edges():
         source = graph.get_node_by_id(edge.source)
@@ -216,3 +218,63 @@ def draw_edges(screen, graph):
         )
 
         pygame.draw.line(screen, (255, 0, 0), source_pos, destination_pos, 2)
+
+
+# Marks the graph nodes in the level layout for visualization. This is used solely for debugging and understanding
+def mark_nodes(graph, level):
+    for node in graph.get_nodes():
+        pos = node["pos"]
+        level[pos[1]][pos[0]] = "M"
+        level[pos[1]][pos[0]] = "M"
+
+    return level
+
+
+def create_ellipses(platforms):
+    ellipses = []
+
+    # Left node ellipses
+    for platform in platforms:
+        x = (platform["x"] - 3) * TILE_SIZE + TILE_SIZE // 2
+        y = platform["y"] * TILE_SIZE + TILE_SIZE // 2
+        ellipse = {
+            "center": (x, y),
+            "widths": (TILE_SIZE * 7, TILE_SIZE * 6, TILE_SIZE * 5),
+            "heights": (TILE_SIZE * 9, TILE_SIZE * 8, TILE_SIZE * 7),
+        }
+        ellipses.append(ellipse)
+
+    # Right node ellipses
+    for platform in platforms:
+        x = (platform["x"] + 3) * TILE_SIZE + TILE_SIZE // 2
+        y = platform["y"] * TILE_SIZE + TILE_SIZE // 2
+        ellipse = {
+            "center": (x, y),
+            "widths": (TILE_SIZE * 7, TILE_SIZE * 6, TILE_SIZE * 5),
+            "heights": (TILE_SIZE * 9, TILE_SIZE * 8, TILE_SIZE * 7),
+        }
+        ellipses.append(ellipse)
+
+    return ellipses
+
+
+def draw_ellipses(screen, ellipses):
+    # print(ellipses)
+    for ellipse in ellipses:
+        center = ellipse["center"]
+        widths = ellipse["widths"]
+        heights = ellipse["heights"]
+        colors = ["red", "white", "blue"]
+        for i in range(3):
+            rect = pygame.Rect(
+                center[0] - widths[i] // 2,
+                center[1] - heights[i] // 2,
+                widths[i],
+                heights[i],
+            )
+            pygame.draw.ellipse(screen, colors[i], rect, 2)
+
+
+def draw_ellipse(screen, center, width, height, color="red"):
+    rect = pygame.Rect(center[0] - width // 2, center[1] - height // 2, width, height)
+    pygame.draw.ellipse(screen, color, rect, 2)

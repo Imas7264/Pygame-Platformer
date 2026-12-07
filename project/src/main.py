@@ -11,7 +11,12 @@ from level.level_generator import (
 )
 from level.level_data import LEVEL_0, LEVEL_1
 
-from level.container_generator import populate_container, draw_edges
+from level.container_generator import (
+    populate_container,
+    draw_edges,
+    draw_ellipse,
+    draw_ellipses,
+)
 
 
 class Game:
@@ -27,9 +32,10 @@ class Game:
         # self.level = Level(generate_level_arena())
         # self.level = Level(generate_level_full())
 
-        layout, graph = populate_container()
+        layout, graph, ellipses = populate_container()
         self.level = Level(layout)
         self.graph = graph
+        self.ellipses = ellipses
 
         # Static Levels
         # self.level = Level(LEVEL_0)
@@ -52,15 +58,24 @@ class Game:
 
             # Debugging and testing stuff
             draw_edges(self.screen, self.graph)
+            # draw_ellipse(self.screen, center=(400, 300), width=210, height=270)
+            # draw_ellipse(
+            #     self.screen, center=(400, 300), width=180, height=240, color="white"
+            # )
+            # draw_ellipse(
+            #     self.screen, center=(400, 300), width=150, height=210, color="blue"
+            # )
+            draw_ellipses(self.screen, self.ellipses)
             self.level.player.draw_trajectory(self.screen)
 
             pygame.display.update()
             self.clock.tick(FPS)
 
     def regenerate_level(self):
-        layout, graph = populate_container()
+        layout, graph, ellipses = populate_container()
         self.level = Level(layout)
         self.graph = graph
+        self.ellipses = ellipses
 
 
 if __name__ == "__main__":
