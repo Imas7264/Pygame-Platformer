@@ -53,7 +53,7 @@ def populate_container():
     while len(platforms) <= platform_count - 1 and attempts <= 100:
         attempts += 1
 
-        dx = random.choice([-4, -3, -2, 2, 3, 4])
+        dx = random.choice([-5, -4, -3, -2, 2, 3, 4, 5])
         dy = random.randint(-2, 2)
         platform_length = random.randint(1, 4)
 
@@ -88,7 +88,7 @@ def populate_container():
 
     create_landing_nodes_and_edges(platforms, graph, level)
     create_platform_edges(platforms, graph)
-    ellipses = create_ellipses(platforms)
+    ellipses = create_ellipses(platforms, level)
     level = mark_nodes(graph, level)
 
     print("Total platforms: ", platform_count)
@@ -143,8 +143,12 @@ def store_platform(x, y, length, connected, graph):
         n2 = graph.create_node((x + length - 1, y - 1)).index
 
     platform = {
+        # Tile's index in level layout
         "x": x,
         "y": y,
+        # Tile's center in screen coordinates
+        "x_pos": x * TILE_SIZE + TILE_SIZE // 2,
+        "y_pos": y * TILE_SIZE + TILE_SIZE // 2,
         "length": length,
         "connected": connected,  # No. of plaforms reachable from this platform <max=2>
         "bound_x": (x - BOUND_X, x + length),  # Boundary for x coordinate
@@ -230,7 +234,7 @@ def mark_nodes(graph, level):
     return level
 
 
-def create_ellipses(platforms):
+def create_ellipses(platforms, level):
     ellipses = []
 
     # Left node ellipses
@@ -238,33 +242,127 @@ def create_ellipses(platforms):
         x = (platform["x"] - 3) * TILE_SIZE + TILE_SIZE // 2
         y = platform["y"] * TILE_SIZE + TILE_SIZE // 2
         ellipse = {
+            "source_tile_index": (platform["x"], platform["y"]),
+            "source_tile_pos": (platform["x_pos"], platform["y_pos"]),
             "center": (x, y),
             "widths": (TILE_SIZE * 7, TILE_SIZE * 6, TILE_SIZE * 5),
             "heights": (TILE_SIZE * 9, TILE_SIZE * 8, TILE_SIZE * 7),
         }
+        add_candidate_tiles(ellipse, level)
+        classify_candidate_tiles(ellipse)
         ellipses.append(ellipse)
 
     # Right node ellipses
     for platform in platforms:
-        x = (platform["x"] + 3) * TILE_SIZE + TILE_SIZE // 2
+        x = ((platform["x"] + platform["length"] - 1) + 3) * TILE_SIZE + TILE_SIZE // 2
         y = platform["y"] * TILE_SIZE + TILE_SIZE // 2
         ellipse = {
+            "source_tile_index": (
+                platform["x"] + platform["length"] - 1,
+                platform["y"],
+            ),
+            "source_tile_pos": (
+                platform["x_pos"] + TILE_SIZE * (platform["length"] - 1),
+                platform["y_pos"],
+            ),
             "center": (x, y),
             "widths": (TILE_SIZE * 7, TILE_SIZE * 6, TILE_SIZE * 5),
             "heights": (TILE_SIZE * 9, TILE_SIZE * 8, TILE_SIZE * 7),
         }
+        add_candidate_tiles(ellipse, level)
+        classify_candidate_tiles(ellipse)
         ellipses.append(ellipse)
 
     return ellipses
 
 
+def add_candidate_tiles(ellipse, level):
+    source_x, source_y = ellipse["source_tile_index"]
+    center_x, center_y = ellipse["center"]
+
+    outer_width = ellipse["widths"][0]
+    outer_height = ellipse["heights"][0]
+
+    a = outer_width / 2
+    b = outer_height / 2
+
+    # Bounding rectangle of the outer ellipse
+    min_x = int((center_x - a) // TILE_SIZE)
+    max_x = int((center_x + a) // TILE_SIZE)
+
+    min_y = int((center_y - b) // TILE_SIZE)
+    max_y = int((center_y + b) // TILE_SIZE)
+
+    # Clamping rectangles to avoid indexing errors
+    min_x = max(0, min_x)
+    max_x = min(len(level[0]) - 1, max_x)
+
+    min_y = max(0, min_y)
+    max_y = min(len(level) - 1, max_y)
+
+    candidates = []
+
+    for tile_y in range(min_y, max_y + 1):
+        for tile_x in range(min_x, max_x + 1):
+            # If it is not a ground tile then ignore this position
+            if level[tile_y][tile_x] != "G":
+                continue
+
+            # Exclude tiles below the source
+            if tile_y > source_y:
+                continue
+
+            # Calculate tile centre in pixels
+            px = tile_x * TILE_SIZE + TILE_SIZE // 2
+            py = tile_y * TILE_SIZE + TILE_SIZE // 2
+
+            # Check whether tile centre lies inside outer ellipse
+            value = ((px - center_x) ** 2 / a**2) + ((py - center_y) ** 2 / b**2)
+
+            if value < 1:
+                candidates.append((tile_x, tile_y))
+
+    ellipse["candidate_tiles"] = candidates
+
+
+def classify_candidate_tiles(ellipse):
+    source_x, source_y = ellipse["source_tile_index"]
+    center_x, center_y = ellipse["center"]
+    middle_width = ellipse["widths"][1]
+    middle_height = ellipse["heights"][1]
+
+    a = middle_width / 2
+    b = middle_height / 2
+
+    blocking_tiles = []
+    intermediate_tiles = []
+
+    for tile_x, tile_y in ellipse["candidate_tiles"]:
+
+        px = tile_x * TILE_SIZE + TILE_SIZE // 2
+        py = tile_y * TILE_SIZE + TILE_SIZE // 2
+
+        value = ((px - center_x) ** 2 / a**2) + ((py - center_y) ** 2 / b**2)
+
+        if value >= 1 and tile_y != source_y:
+            blocking_tiles.append((tile_x, tile_y))
+        else:
+            intermediate_tiles.append((tile_x, tile_y))
+
+    ellipse["blocking_tiles"] = blocking_tiles
+    ellipse["intermediate_tiles"] = intermediate_tiles
+    # print("Number of blocking tiles: ", len(ellipse["blocking_tiles"]))
+
+
 def draw_ellipses(screen, ellipses):
     # print(ellipses)
+    # test = 5
+    # counter = 0
     for ellipse in ellipses:
         center = ellipse["center"]
         widths = ellipse["widths"]
         heights = ellipse["heights"]
-        colors = ["red", "white", "blue"]
+        colors = ["red", "yellow", "blue"]
         for i in range(3):
             rect = pygame.Rect(
                 center[0] - widths[i] // 2,
@@ -272,7 +370,38 @@ def draw_ellipses(screen, ellipses):
                 widths[i],
                 heights[i],
             )
-            pygame.draw.ellipse(screen, colors[i], rect, 2)
+            pygame.draw.ellipse(screen, colors[i], rect, 1)
+
+        # draw_candidate_tiles(screen, ellipse["candidate_tiles"])
+        draw_classified_tiles(screen, ellipse)
+
+        # counter += 1
+        # if counter == test:
+        #     break
+
+
+def draw_candidate_tiles(screen, candidates):
+    overlay = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
+
+    for tile_x, tile_y in candidates:
+        rect = pygame.Rect(tile_x * TILE_SIZE, tile_y * TILE_SIZE, TILE_SIZE, TILE_SIZE)
+        pygame.draw.rect(overlay, (255, 165, 0), rect)
+
+    screen.blit(overlay, (0, 0))
+
+
+def draw_classified_tiles(screen, ellipse):
+    overlay = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
+
+    for tile_x, tile_y in ellipse["blocking_tiles"]:
+        rect = pygame.Rect(tile_x * TILE_SIZE, tile_y * TILE_SIZE, TILE_SIZE, TILE_SIZE)
+        pygame.draw.rect(overlay, (255, 0, 0), rect)
+
+    for tile_x, tile_y in ellipse["intermediate_tiles"]:
+        rect = pygame.Rect(tile_x * TILE_SIZE, tile_y * TILE_SIZE, TILE_SIZE, TILE_SIZE)
+        pygame.draw.rect(overlay, (255, 165, 0), rect)
+
+    screen.blit(overlay, (0, 0))
 
 
 def draw_ellipse(screen, center, width, height, color="red"):
