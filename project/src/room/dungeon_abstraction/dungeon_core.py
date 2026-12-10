@@ -2,6 +2,7 @@ import random
 import math
 from scipy.spatial import Delaunay
 from collections import deque
+import networkx as nx
 
 
 class Room:
@@ -95,64 +96,50 @@ class Dungeon:
         if len(self.main_rooms) < 2:
             return self.edges
 
+        candidate_graph = nx.Graph()
+        for room in self.main_rooms:
+            cx, cy = room.center()
+            candidate_graph.add_node(
+                room.id,
+                x=round(room.x, 2),
+                y=round(room.y, 2),
+                width=room.width,
+                height=room.height,
+                center=(round(cx, 2), round(cy, 2)),
+            )
+
         if len(self.main_rooms) == 2:
-            self.edges = [(0, 1)]
-            return self.edges
+            c0 = self.main_rooms[0].center()
+            c1 = self.main_rooms[1].center()
+            candidate_graph.add_edge(0, 1, weight=round(math.hypot(c1[0] - c0[0], c1[1] - c0[1]), 2))
+        else:
+            points = [room.center() for room in self.main_rooms]
+            tri = Delaunay(points)
+            for simplex in tri.simplices:
+                for i in range(3):
+                    u = int(self.main_rooms[int(simplex[i])].id)
+                    v = int(self.main_rooms[int(simplex[(i + 1) % 3])].id)
 
-        points = [room.center() for room in self.main_rooms]
-        tri = Delaunay(points)
+                    if u != v and not candidate_graph.has_edge(u, v):
+                        cu = self.main_rooms[u].center()
+                        cv = self.main_rooms[v].center()
+                        candidate_graph.add_edge(
+                            u, v, weight=round(math.hypot(cv[0] - cu[0], cv[1] - cu[1]), 2)
+                        )
 
-        candidate_edges = set()
-        for simplex in tri.simplices:
-            for i in range(3):
-                idx1 = int(simplex[i])
-                idx2 = int(simplex[(i + 1) % 3])
-                id1, id2 = self.main_rooms[idx1].id, self.main_rooms[idx2].id
-                candidate_edges.add(tuple(sorted((id1, id2))))
-
-        weighted_edges = []
-        for id1, id2 in candidate_edges:
-            c1, c2 = self.main_rooms[id1].center(), self.main_rooms[id2].center()
-            dist = math.hypot(c2[0] - c1[0], c2[1] - c1[1])
-            weighted_edges.append((dist, id1, id2))
-
-        weighted_edges.sort(key=lambda x: x[0])
-
-        parent = {r.id: r.id for r in self.main_rooms}
-
-        def find(i):
-            if parent[i] == i:
-                return i
-            parent[i] = find(parent[i])
-            return parent[i]
-
-        def union(i, j):
-            root_i, root_j = find(i), find(j)
-            if root_i != root_j:
-                parent[root_i] = root_j
-                return True
-            return False
-
-        for _, id1, id2 in weighted_edges:
-            if union(id1, id2):
-                self.edges.append((id1, id2))
-
+        mst = nx.minimum_spanning_tree(candidate_graph, weight="weight")
+        self.edges = [tuple(sorted((int(u), int(v)))) for u, v in mst.edges()]
         return self.edges
 
-    def pack_along_mst(self, min_shared_edge=20.0, slide_step=4.0):
-        """Squeezes rooms together by snapping each child room in the MST flush
 
-        against a wall of its parent room so they share at least one edge.
-        """
+    def pack_along_mst(self, min_shared_edge=20.0, slide_step=4.0):
         if len(self.main_rooms) < 2:
             return
 
-        adj = {r.id: [] for r in self.main_rooms}
-        for u, v in self.edges:
-            adj[u].append(v)
-            adj[v].append(u)
+        tree = nx.Graph()
+        tree.add_nodes_from(r.id for r in self.main_rooms)
+        tree.add_edges_from(self.edges)
 
-        # Pick the room closest to the centroid as the root anchor
         cx = sum(r.center()[0] for r in self.main_rooms) / len(self.main_rooms)
         cy = sum(r.center()[1] for r in self.main_rooms) / len(self.main_rooms)
         root = min(
@@ -167,17 +154,15 @@ class Dungeon:
             parent_id = queue.popleft()
             parent = self.main_rooms[parent_id]
 
-            for child_id in adj[parent_id]:
+            for child_id in tree.neighbors(parent_id):
                 if child_id in placed:
                     continue
 
                 child = self.main_rooms[child_id]
-                self._snap_child_to_parent(
-                    parent, child, placed, min_shared_edge, slide_step
-                )
+                self._snap_child_to_parent(parent, child, placed, min_shared_edge, slide_step)
                 placed.add(child_id)
                 queue.append(child_id)
-
+    
     def _snap_child_to_parent(self, parent, child, placed_ids, min_overlap, slide_step):
         """Finds a non-overlapping position for `child` flush against one of `parent`'s 4 edges."""
         pcx, pcy = parent.center()
@@ -255,20 +240,32 @@ class Dungeon:
 
         return candidates
 
-    def export_graph(self):
-        """Builds the final adjacency dictionary including the shared doorway segment for each edge."""
-        self.graph = {
-            room.id: {"data": room.to_dict(), "connections": []}
-            for room in self.main_rooms
-        }
+    def finalize_graph(self):
+        g = nx.Graph()
+        for room in self.main_rooms:
+            cx, cy = room.center()
+            g.add_node(
+                room.id,
+                x=round(room.x, 2),
+                y=round(room.y, 2),
+                width=room.width,
+                height=room.height,
+                center=(round(cx, 2), round(cy, 2)),
+            )
 
         for id1, id2 in self.edges:
             r1, r2 = self.main_rooms[id1], self.main_rooms[id2]
-            shared = self._compute_shared_edge(r1, r2)
-            self.graph[id1]["connections"].append({"to": id2, "shared_edge": shared})
-            self.graph[id2]["connections"].append({"to": id1, "shared_edge": shared})
+            c1, c2 = r1.center(), r2.center()
 
-        return self.graph, self.edges
+            g.add_edge(
+                id1,
+                id2,
+                weight=round(math.hypot(c2[0] - c1[0], c2[1] - c1[1]), 2),
+                shared_edge=self._compute_shared_edge(r1, r2)
+            )
+
+        self.graph = g
+        return self.graph
 
     def _compute_shared_edge(self, r1, r2, eps=1e-2):
         """Returns the line segment [(x1, y1), (x2, y2)] where two touching rooms meet."""
