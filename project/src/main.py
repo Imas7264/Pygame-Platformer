@@ -1,6 +1,8 @@
 import sys
 import pygame
 from settings import *
+
+from level.level_data import LEVEL_0, LEVEL_1
 from level.level import Level
 from level.level_generator import (
     generate_level_random,
@@ -9,13 +11,20 @@ from level.level_generator import (
     generate_level_arena,
     generate_level_full,
 )
-from level.level_data import LEVEL_0, LEVEL_1
 
 from level.container_generator import (
     populate_container,
+)
+
+from level.debug import (
+    draw_graph_nodes,
     draw_edges,
+    draw_edge_ids,
     draw_ellipse,
     draw_ellipses,
+    draw_candidate_tiles,
+    draw_all_classified_tiles,
+    draw_debug_grid,
 )
 
 
@@ -33,6 +42,7 @@ class Game:
         # self.level = Level(generate_level_full())
 
         layout, graph, ellipses = populate_container()
+        self.layout = layout
         self.level = Level(layout)
         self.graph = graph
         self.ellipses = ellipses
@@ -57,14 +67,15 @@ class Game:
             self.level.run()
 
             # Debugging and testing stuff
+            draw_debug_grid(self.screen, self.layout)
+            draw_graph_nodes(self.screen, self.graph)
             draw_edges(self.screen, self.graph)
+            draw_edge_ids(self.screen, self.graph)
             # draw_ellipse(self.screen, center=(400, 300), width=210, height=270)
             # draw_ellipse(
             #     self.screen, center=(400, 300), width=180, height=240, color="white"
             # )
-            # draw_ellipse(
-            #     self.screen, center=(400, 300), width=150, height=210, color="blue"
-            # )
+            draw_all_classified_tiles(self.screen, self.ellipses)
             draw_ellipses(self.screen, self.ellipses)
             self.level.player.draw_trajectory(self.screen)
 

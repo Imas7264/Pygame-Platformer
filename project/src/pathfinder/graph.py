@@ -24,6 +24,9 @@ class LevelGraph:
     def node_exists(self, pos):
         return pos in self.graph.vs["pos"]
 
+    def edge_exists(self, source, destination):
+        return self.graph.are_adjacent(source, destination)
+
     def get_node_by_id(self, node_id):
         return self.graph.vs[node_id]
 

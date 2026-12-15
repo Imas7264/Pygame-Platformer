@@ -53,7 +53,7 @@ def populate_container():
     while len(platforms) <= platform_count - 1 and attempts <= 100:
         attempts += 1
 
-        dx = random.choice([-5, -4, -3, -2, 2, 3, 4, 5])
+        dx = random.choice([-4, -3, -2, 2, 3, 4])
         dy = random.randint(-2, 2)
         platform_length = random.randint(1, 4)
 
@@ -89,7 +89,8 @@ def populate_container():
     create_landing_nodes_and_edges(platforms, graph, level)
     create_platform_edges(platforms, graph)
     ellipses = create_ellipses(platforms, level)
-    level = mark_nodes(graph, level)
+    create_jump_edges(graph, ellipses)
+    # level = mark_nodes(graph, level)
 
     print("Total platforms: ", platform_count)
     print("Total attempts: ", attempts)
@@ -205,35 +206,6 @@ def create_platform_edges(platforms, graph):
                 node = temp
 
 
-# Draws the edges on screen for visualization fo the graph that is being created. This is used solely for debugging and understanding
-def draw_edges(screen, graph):
-    for edge in graph.get_edges():
-        source = graph.get_node_by_id(edge.source)
-        destination = graph.get_node_by_id(edge.target)
-
-        source_pos = (
-            source["pos"][0] * TILE_SIZE + TILE_SIZE // 2,
-            source["pos"][1] * TILE_SIZE + TILE_SIZE // 2,
-        )
-
-        destination_pos = (
-            destination["pos"][0] * TILE_SIZE + TILE_SIZE // 2,
-            destination["pos"][1] * TILE_SIZE + TILE_SIZE // 2,
-        )
-
-        pygame.draw.line(screen, (255, 0, 0), source_pos, destination_pos, 2)
-
-
-# Marks the graph nodes in the level layout for visualization. This is used solely for debugging and understanding
-def mark_nodes(graph, level):
-    for node in graph.get_nodes():
-        pos = node["pos"]
-        level[pos[1]][pos[0]] = "M"
-        level[pos[1]][pos[0]] = "M"
-
-    return level
-
-
 def create_ellipses(platforms, level):
     ellipses = []
 
@@ -346,7 +318,7 @@ def classify_candidate_tiles(ellipse):
 
         if value >= 1 and tile_y != source_y:
             blocking_tiles.append((tile_x, tile_y))
-        else:
+        elif tile_x != source_x:
             intermediate_tiles.append((tile_x, tile_y))
 
     ellipse["blocking_tiles"] = blocking_tiles
@@ -354,56 +326,26 @@ def classify_candidate_tiles(ellipse):
     # print("Number of blocking tiles: ", len(ellipse["blocking_tiles"]))
 
 
-def draw_ellipses(screen, ellipses):
-    # print(ellipses)
-    # test = 5
-    # counter = 0
+def create_jump_edges(graph, ellipses):
     for ellipse in ellipses:
-        center = ellipse["center"]
-        widths = ellipse["widths"]
-        heights = ellipse["heights"]
-        colors = ["red", "yellow", "blue"]
-        for i in range(3):
-            rect = pygame.Rect(
-                center[0] - widths[i] // 2,
-                center[1] - heights[i] // 2,
-                widths[i],
-                heights[i],
-            )
-            pygame.draw.ellipse(screen, colors[i], rect, 1)
+        source_tile_x, source_tile_y = ellipse["source_tile_index"]
+        source_node = graph.get_node_by_pos((source_tile_x, source_tile_y - 1))
 
-        # draw_candidate_tiles(screen, ellipse["candidate_tiles"])
-        draw_classified_tiles(screen, ellipse)
+        for tile_x, tile_y in ellipse["intermediate_tiles"]:
+            # if not graph.node_exists((tile_x, tile_y - 1)):
+            #     print("No destination node:", (tile_x, tile_y - 1))
+            #     continue
 
-        # counter += 1
-        # if counter == test:
-        #     break
+            if graph.node_exists((tile_x, tile_y - 1)):
+                destination_node = graph.get_node_by_pos((tile_x, tile_y - 1))
 
+                if graph.edge_exists(source_node, destination_node):
+                    continue
 
-def draw_candidate_tiles(screen, candidates):
-    overlay = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
-
-    for tile_x, tile_y in candidates:
-        rect = pygame.Rect(tile_x * TILE_SIZE, tile_y * TILE_SIZE, TILE_SIZE, TILE_SIZE)
-        pygame.draw.rect(overlay, (255, 165, 0), rect)
-
-    screen.blit(overlay, (0, 0))
-
-
-def draw_classified_tiles(screen, ellipse):
-    overlay = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
-
-    for tile_x, tile_y in ellipse["blocking_tiles"]:
-        rect = pygame.Rect(tile_x * TILE_SIZE, tile_y * TILE_SIZE, TILE_SIZE, TILE_SIZE)
-        pygame.draw.rect(overlay, (255, 0, 0), rect)
-
-    for tile_x, tile_y in ellipse["intermediate_tiles"]:
-        rect = pygame.Rect(tile_x * TILE_SIZE, tile_y * TILE_SIZE, TILE_SIZE, TILE_SIZE)
-        pygame.draw.rect(overlay, (255, 165, 0), rect)
-
-    screen.blit(overlay, (0, 0))
-
-
-def draw_ellipse(screen, center, width, height, color="red"):
-    rect = pygame.Rect(center[0] - width // 2, center[1] - height // 2, width, height)
-    pygame.draw.ellipse(screen, color, rect, 2)
+                if abs(tile_x - source_tile_x) == 6 and tile_y == source_tile_y:
+                    if len(ellipse["blocking_tiles"]) == 0:
+                        graph.create_edge(source_node, destination_node)
+                    else:
+                        continue
+                else:
+                    graph.create_edge(source_node, destination_node)
