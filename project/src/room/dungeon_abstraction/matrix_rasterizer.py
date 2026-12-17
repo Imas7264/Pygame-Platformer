@@ -11,98 +11,111 @@ def graph_to_char_matrix(
     floor_char: str = ".",
     door_char: str = ".",
 ):
-    """Converts a dungeon graph into a character matrix."""
+    """Converts Dungeon graph into 2D character Matrix."""
+    if not isinstance(graph, nx.Graph):
+        raise TypeError(
+            f"Expected a networkx.Graph instance, got {type(graph).__name__}"
+        )
 
-    # 1. Compute world bounding box across all rooms
-    min_x = math.floor(min(float(a["x"]) for _, a in graph.nodes(data=True))) - padding
-    min_y = math.floor(min(float(a["y"]) for _, a in graph.nodes(data=True))) - padding
-    max_x = (
-        math.ceil(
-            max(float(a["x"]) + float(a["width"]) for _, a in graph.nodes(data=True))
-        )
-        + padding
-    )
-    max_y = (
-        math.ceil(
-            max(float(a["y"]) + float(a["height"]) for _, a in graph.nodes(data=True))
-        )
-        + padding
-    )
+    if graph.number_of_nodes() == 0:
+        return [], {"min_x": 0, "min_y": 0, "width": 0, "height": 0}
+
+    # 1. Snap every room to integer bounds: (c0, r0, c1, r1) inclusive
+    snapped_rooms = {}
+    for node_id, attrs in graph.nodes(data=True):
+        x0 = int(round(float(attrs["x"])))
+        y0 = int(round(float(attrs["y"])))
+        x1 = int(round(float(attrs["x"]) + float(attrs["width"])))
+        y1 = int(round(float(attrs["y"]) + float(attrs["height"])))
+
+        # Ensure every room has at least a 1x1 interior
+        if x1 <= x0:
+            x1 = x0 + 1
+        if y1 <= y0:
+            y1 = y0 + 1
+
+        snapped_rooms[node_id] = (x0, y0, x1, y1)
+
+    # 2. Compute grid bounding box from snapped integer rooms
+    min_x = min(b[0] for b in snapped_rooms.values()) - padding
+    min_y = min(b[1] for b in snapped_rooms.values()) - padding
+    max_x = max(b[2] for b in snapped_rooms.values()) + padding
+    max_y = max(b[3] for b in snapped_rooms.values()) + padding
 
     cols = max(1, max_x - min_x + 1)
     rows = max(1, max_y - min_y + 1)
 
-    # Initialize grid with empty_char (".")
     matrix = [[empty_char for _ in range(cols)] for _ in range(rows)]
-
-    def to_col(wx: float) -> int:
-        return int(round(wx)) - min_x
-
-    def to_row(wy: float) -> int:
-        return int(round(wy)) - min_y
 
     def in_bounds(r: int, c: int) -> bool:
         return 0 <= r < rows and 0 <= c < cols
 
-    # 2. Stamp each room: interior floor + "#" perimeter walls
-    for _, attrs in graph.nodes(data=True):
-        x0 = float(attrs["x"])
-        y0 = float(attrs["y"])
-        x1 = x0 + float(attrs["width"])
-        y1 = y0 + float(attrs["height"])
+    # --- PASS 1: Fill room interiors ONLY (never overwrites walls) ---
+    for x0, y0, x1, y1 in snapped_rooms.values():
+        c_start, c_end = x0 - min_x, x1 - min_x
+        r_start, r_end = y0 - min_y, y1 - min_y
 
-        c_start, c_end = to_col(x0), to_col(x1)
-        r_start, r_end = to_row(y0), to_row(y1)
-
-        for r in range(r_start, r_end + 1):
-            for c in range(c_start, c_end + 1):
-                if not in_bounds(r, c):
-                    continue
-                is_border = r == r_start or r == r_end or c == c_start or c == c_end
-                if is_border:
-                    matrix[r][c] = wall_char
-                else:
+        for r in range(r_start + 1, r_end):
+            for c in range(c_start + 1, c_end):
+                if in_bounds(r, c):
                     matrix[r][c] = floor_char
 
-    # 3. Carve openings along shared edges so connected rooms link up
+    # --- PASS 2: Draw single-line perimeter walls for every room ---
+    for x0, y0, x1, y1 in snapped_rooms.values():
+        c_start, c_end = x0 - min_x, x1 - min_x
+        r_start, r_end = y0 - min_y, y1 - min_y
+
+        # Top and bottom walls
+        for c in range(c_start, c_end + 1):
+            if in_bounds(r_start, c):
+                matrix[r_start][c] = wall_char
+            if in_bounds(r_end, c):
+                matrix[r_end][c] = wall_char
+
+        # Left and right walls
+        for r in range(r_start, r_end + 1):
+            if in_bounds(r, c_start):
+                matrix[r][c_start] = wall_char
+            if in_bounds(r, c_end):
+                matrix[r][c_end] = wall_char
+
+    # --- PASS 3: Carve openings strictly along the single shared wall line ---
     half_door = max(1, door_width // 2)
 
-    for _, _, edge_attrs in graph.edges(data=True):
-        shared = edge_attrs.get("shared_edge")
-        if not shared or len(shared) != 2:
+    for u, v, edge_attrs in graph.edges(data=True):
+        if u not in snapped_rooms or v not in snapped_rooms:
             continue
 
-        (sx1, sy1), (sx2, sy2) = shared
-        c1, r1 = to_col(float(sx1)), to_row(float(sy1))
-        c2, r2 = to_col(float(sx2)), to_row(float(sy2))
+        ux0, uy0, ux1, uy1 = snapped_rooms[u]
+        vx0, vy0, vx1, vy1 = snapped_rooms[v]
 
-        # Vertical shared wall (constant x / col)
-        if abs(c1 - c2) <= 1:
-            wall_c = c1
-            r_lo, r_hi = min(r1, r2), max(r1, r2)
-            mid_r = (r_lo + r_hi) // 2
-            open_start = max(r_lo, mid_r - half_door)
-            open_end = min(r_hi, mid_r + half_door)
+        # Check if rooms share a vertical edge (single common column)
+        if ux1 == vx0 or vx1 == ux0:
+            wall_x = vx0 if ux1 == vx0 else ux0
+            y_lo, y_hi = max(uy0, vy0), min(uy1, vy1)
+            if y_hi - y_lo >= 2:
+                wall_c = wall_x - min_x
+                mid_r = ((y_lo + y_hi) // 2) - min_y
+                open_start = max((y_lo + 1) - min_y, mid_r - half_door)
+                open_end = min((y_hi - 1) - min_y, mid_r + half_door)
 
-            for r in range(open_start, open_end + 1):
-                for dc in (-1, 0, 1):
-                    nc = wall_c + dc
-                    if in_bounds(r, nc) and matrix[r][nc] == wall_char:
-                        matrix[r][nc] = door_char
+                for r in range(open_start, open_end + 1):
+                    if in_bounds(r, wall_c):
+                        matrix[r][wall_c] = door_char
 
-        # Horizontal shared wall (constant y / row)
-        elif abs(r1 - r2) <= 1:
-            wall_r = r1
-            c_lo, c_hi = min(c1, c2), max(c1, c2)
-            mid_c = (c_lo + c_hi) // 2
-            open_start = max(c_lo, mid_c - half_door)
-            open_end = min(c_hi, mid_c + half_door)
+        # Check if rooms share a horizontal edge (single common row)
+        elif uy1 == vy0 or vy1 == uy0:
+            wall_y = vy0 if uy1 == vy0 else uy0
+            x_lo, x_hi = max(ux0, vx0), min(ux1, vx1)
+            if x_hi - x_lo >= 2:
+                wall_r = wall_y - min_y
+                mid_c = ((x_lo + x_hi) // 2) - min_x
+                open_start = max((x_lo + 1) - min_x, mid_c - half_door)
+                open_end = min((x_hi - 1) - min_x, mid_c + half_door)
 
-            for c in range(open_start, open_end + 1):
-                for dr in (-1, 0, 1):
-                    nr = wall_r + dr
-                    if in_bounds(nr, c) and matrix[nr][c] == wall_char:
-                        matrix[nr][c] = door_char
+                for c in range(open_start, open_end + 1):
+                    if in_bounds(wall_r, c):
+                        matrix[wall_r][c] = door_char
 
     meta = {
         "min_x": min_x,
