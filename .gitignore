@@ -11,3 +11,6 @@ __pycache__/
 
 # videos / large files
 *.mp4
+
+# temp testing files
+temp
