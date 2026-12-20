@@ -99,6 +99,10 @@ def populate_container():
     print("Total edges: ", graph.graph.ecount())
     print("Total ellipses: ", len(ellipses) * 3)
 
+    nodes = graph.get_nodes()
+    for node in nodes:
+        print(f"Attributes of node {node.index}: {node.attributes()}\n")
+
     level = ["".join(row) for row in level]
 
     return level, graph, ellipses
@@ -136,12 +140,13 @@ def create_platform(x, y, length, level):
 
 # Stores the platform as a dictionary for other uses
 def store_platform(x, y, length, connected, graph):
-    n1 = graph.create_node((x, y - 1)).index
+    n1 = graph.create_node((x, y - 1), left=True)
 
     if length == 1:
+        n1["right_node"] = True
         n2 = n1
     else:
-        n2 = graph.create_node((x + length - 1, y - 1)).index
+        n2 = graph.create_node((x + length - 1, y - 1), right=True)
 
     platform = {
         # Tile's index in level layout
@@ -154,8 +159,8 @@ def store_platform(x, y, length, connected, graph):
         "connected": connected,  # No. of plaforms reachable from this platform <max=2>
         "bound_x": (x - BOUND_X, x + length),  # Boundary for x coordinate
         "bound_y": (y + BOUND_Y_LOWER, y - BOUND_Y_UPPER),  # Boundary for y coordinate
-        "left_node": n1,
-        "right_node": n2,
+        "left_node": n1.index,
+        "right_node": n2.index,
     }
 
     return platform
@@ -171,9 +176,10 @@ def create_landing_nodes_and_edges(platforms, graph, level):
         for y in range(node["pos"][1] + 1, HEIGHT):
             if level[y][x] == "G":
                 if not graph.node_exists((x, y - 1)):
-                    landing_node = graph.create_node((x, y - 1))
+                    landing_node = graph.create_node((x, y - 1), landing=True)
                 else:
                     landing_node = graph.get_node_by_pos((x, y - 1))
+                    landing_node["landing_node"] = True
 
                 bidirectional = abs(y - node["pos"][1]) <= 4
                 graph.create_edge(node.index, landing_node.index, bidirectional)
@@ -185,9 +191,10 @@ def create_landing_nodes_and_edges(platforms, graph, level):
         for y in range(node["pos"][1] + 1, HEIGHT):
             if level[y][x] == "G":
                 if not graph.node_exists((x, y - 1)):
-                    landing_node = graph.create_node((x, y - 1))
+                    landing_node = graph.create_node((x, y - 1), landing=True)
                 else:
                     landing_node = graph.get_node_by_pos((x, y - 1))
+                    landing_node["landing_node"] = True
 
                 bidirectional = abs(y - node["pos"][1]) <= 4
                 graph.create_edge(node.index, landing_node.index, bidirectional)

@@ -5,8 +5,11 @@ class LevelGraph:
     def __init__(self):
         self.graph = igraph.Graph(directed=True)
 
-    def create_node(self, pos):
-        node = self.graph.add_vertex(pos=pos)
+    # Creates a node in the graph where pos is the tile position tuple (x,y) and right, left and landing are flags that specifies the type(s) the node is of.
+    def create_node(self, pos, left=False, right=False, landing=False):
+        node = self.graph.add_vertex(
+            pos=pos, left_node=left, right_node=right, landing_node=landing
+        )
         return node
 
     def create_edge(self, source, destination, bidirectional=True):
