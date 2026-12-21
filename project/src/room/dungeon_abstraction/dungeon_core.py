@@ -55,8 +55,8 @@ class Dungeon:
             r = self.radius * math.sqrt(random.random())
             theta = random.uniform(0, 2 * math.pi)
 
-            x = self.center[0] + r * math.cos(theta) - w / 2.0
-            y = self.center[1] + r * math.sin(theta) - h / 2.0
+            x = round(self.center[0] + r * math.cos(theta) - w / 2.0)
+            y = round(self.center[1] + r * math.sin(theta) - h / 2.0)
             self.rooms.append(Room(i, x, y, w, h))
 
     def separate_rooms(self, push_strength=2.0, max_iterations=1000):
@@ -74,7 +74,7 @@ class Dungeon:
                         if dist == 0:
                             nx, ny = 1.0, 0.0
                         else:
-                            nx, ny = dx / dist, dy / dist
+                            nx, ny = round(dx / dist), round(dy / dist)
 
                         r1.x += nx * push_strength
                         r1.y += ny * push_strength
@@ -191,7 +191,7 @@ class Dungeon:
             for cand_x, cand_y in candidates:
                 child.x, child.y = cand_x, cand_y
                 if not any(
-                    child.overlaps(other, padding=-1e-4) for other in placed_rooms
+                    child.overlaps(other, padding=-1) for other in placed_rooms
                 ):
                     return
 
@@ -209,11 +209,11 @@ class Dungeon:
             min_y = parent.y - child.height + min_overlap
             max_y = parent.y + parent.height - min_overlap
             if min_y > max_y:
-                mid_y = parent.y + (parent.height - child.height) / 2.0
+                mid_y = parent.y + round((parent.height - child.height) / 2.0)
                 return [(fixed_x, mid_y)]
 
             y = min_y
-            while y <= max_y + 1e-6:
+            while y <= max_y:
                 candidates.append((fixed_x, y))
                 y += slide_step
             candidates.sort(
@@ -229,7 +229,7 @@ class Dungeon:
             min_x = parent.x - child.width + min_overlap
             max_x = parent.x + parent.width - min_overlap
             if min_x > max_x:
-                mid_x = parent.x + (parent.width - child.width) / 2.0
+                mid_x = parent.x + round((parent.width - child.width) / 2.0)
                 return [(mid_x, fixed_y)]
 
             x = min_x
