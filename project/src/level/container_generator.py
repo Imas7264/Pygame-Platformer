@@ -87,10 +87,10 @@ def populate_container():
             continue
 
     create_landing_nodes_and_edges(platforms, graph, level)
-    create_platform_edges(platforms, graph)
     ellipses = create_ellipses(platforms, level)
     create_jump_edges(graph, ellipses)
-    # level = mark_nodes(graph, level)
+    prune_passing_edges(graph, platforms)
+    create_platform_edges(platforms, graph)
 
     print("Total platforms: ", platform_count)
     print("Total attempts: ", attempts)
@@ -99,9 +99,10 @@ def populate_container():
     print("Total edges: ", graph.graph.ecount())
     print("Total ellipses: ", len(ellipses) * 3)
 
-    nodes = graph.get_nodes()
-    for node in nodes:
-        print(f"Attributes of node {node.index}: {node.attributes()}\n")
+    # nodes = graph.get_nodes()
+    # for node in nodes:
+    #     print(f"Neighbors of node {node.index}: {graph.get_node_neighbors(node.index)}")
+    #     # print(f"Attributes of node {node.index}: {node.attributes()}")
 
     level = ["".join(row) for row in level]
 
@@ -210,7 +211,7 @@ def create_platform_edges(platforms, graph):
             if graph.node_exists((x, y)):
                 temp = graph.get_node_by_pos((x, y))
                 graph.create_edge(node_index, temp.index)
-                node = temp
+                node_index = temp.index
 
 
 def create_ellipses(platforms, level):
@@ -349,6 +350,11 @@ def create_jump_edges(graph, ellipses):
                 if graph.edge_exists(source_node, destination_node):
                     continue
 
+                if destination_node["landing_node"] and not (
+                    destination_node["left_node"] or destination_node["right_node"]
+                ):
+                    continue
+
                 if abs(tile_x - source_tile_x) == 6 and tile_y == source_tile_y:
                     if len(ellipse["blocking_tiles"]) == 0:
                         graph.create_edge(source_node, destination_node)
@@ -356,3 +362,47 @@ def create_jump_edges(graph, ellipses):
                         continue
                 else:
                     graph.create_edge(source_node, destination_node)
+
+
+# This function prunes edges that passes through platforms
+def prune_passing_edges(graph, platforms):
+    nodes = graph.get_nodes()
+
+    for platform in platforms:
+        if platform["length"] == 1:
+            continue
+
+        left_node = graph.get_node_by_id(platform["left_node"])
+        right_node = graph.get_node_by_id(platform["right_node"])
+
+        # Pruning edges from left node
+        for node_id in graph.get_node_neighbors(left_node.index):
+            node = graph.get_node_by_id(node_id)
+
+            if left_node["pos"][0] - node["pos"][0] < 0:
+                if (node.index == right_node.index) or (
+                    left_node["pos"][0] - node["pos"][0] == -1
+                ):
+                    continue
+                else:
+                    if graph.edge_exists(left_node.index, node.index):
+                        graph.delete_edge(left_node.index, node.index)
+                        print(f"Pruned edge {left_node.index}->{node.index}")
+
+                    if graph.edge_exists(node.index, left_node.index):
+                        print(f"Pruned edge {node.index}->{left_node.index}")
+                        graph.delete_edge(node.index, left_node.index)
+
+        # Pruning edges from right node
+        for node_id in graph.get_node_neighbors(right_node.index):
+            node = graph.get_node_by_id(node_id)
+
+            if node["pos"][0] - right_node["pos"][0] < 0:
+                if (node == left_node) or (node["pos"][0] - right_node["pos"][0] == -1):
+                    continue
+                else:
+                    if graph.edge_exists(right_node.index, node.index):
+                        graph.delete_edge(right_node.index, node.index)
+
+                    if graph.edge_exists(node.index, right_node.index):
+                        graph.delete_edge(node.index, right_node.index)

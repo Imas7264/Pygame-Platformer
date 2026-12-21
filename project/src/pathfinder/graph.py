@@ -25,7 +25,7 @@ class LevelGraph:
         return self.graph.es
 
     def node_exists(self, pos):
-        return pos in self.graph.vs["pos"]
+        return "pos" in self.graph.vertex_attributes() and pos in self.graph.vs["pos"]
 
     def edge_exists(self, source, destination):
         return self.graph.are_adjacent(source, destination)
@@ -40,6 +40,12 @@ class LevelGraph:
                 return node
 
         return None
+
+    def get_node_neighbors(self, node_id):
+        return list(set(self.graph.neighbors(node_id)))
+
+    def delete_edge(self, source, destination):
+        self.graph.delete_edges([(source, destination)])
 
 
 # graph = LevelGraph()
