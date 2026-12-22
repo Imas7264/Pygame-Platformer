@@ -406,3 +406,133 @@ def prune_passing_edges(graph, platforms):
 
                     if graph.edge_exists(node.index, right_node.index):
                         graph.delete_edge(node.index, right_node.index)
+
+
+def generate_room_platforms(
+    room_graph,
+    level,
+    meta,
+    min_platforms=8,
+    max_platforms=12,
+    max_attempts=100,
+):
+    """Place platforms inside each room in a rasterized dungeon graph.
+
+    Room coordinates are mapped to matrix indices using rasterizer metadata.
+    The existing platform validity, platform-record, and jump-edge algorithms
+    are reused. Returns the updated matrix, a LevelGraph, and platforms keyed
+    by room node ID.
+    """
+    if min_platforms < 1 or max_platforms < min_platforms:
+        raise ValueError("Platform count limits must satisfy 1 <= min <= max.")
+    if max_attempts < 0:
+        raise ValueError("max_attempts cannot be negative.")
+
+    platform_graph = LevelGraph()
+    all_platforms = []
+    platforms_by_room = {}
+    min_x = meta["min_x"]
+    min_y = meta["min_y"]
+    row_count = len(level)
+    column_count = max((len(row) for row in level), default=0)
+
+    for room_id, attrs in room_graph.nodes(data=True):
+        # Match graph_to_char_matrix's room-bound snapping exactly.
+        col_start = int(round(float(attrs["x"]))) - min_x + 1
+        col_end = int(round(float(attrs["x"]) + float(attrs["width"]))) - min_x
+        row_start = int(round(float(attrs["y"]))) - min_y + 1
+        row_end = int(round(float(attrs["y"]) + float(attrs["height"]))) - min_y
+
+        col_start = max(0, col_start)
+        col_end = min(column_count, col_end)
+        row_start = max(0, row_start)
+        row_end = min(row_count, row_end)
+        room_width = col_end - col_start
+        room_height = row_end - row_start
+
+        if room_width < 1 or room_height < 1:
+            platforms_by_room[room_id] = []
+            continue
+
+        room_platforms = []
+        room_target = random.randint(min_platforms, max_platforms)
+        root_length = min(4, room_width)
+        root_x = col_start + (room_width - root_length) // 2
+        root_y = max(row_start, row_end - 2)
+
+        # Only seed rooms whose selected root location is still floor.
+        if not all(level[root_y][x] == "." for x in range(root_x, root_x + root_length)):
+            floor_cells = [
+                (x, y)
+                for y in range(row_start, row_end)
+                for x in range(col_start, col_end)
+                if level[y][x] == "."
+            ]
+            if not floor_cells:
+                platforms_by_room[room_id] = []
+                continue
+            root_x, root_y = random.choice(floor_cells)
+            root_length = min(root_length, col_end - root_x)
+            while root_length > 1 and not all(
+                level[root_y][x] == "." for x in range(root_x, root_x + root_length)
+            ):
+                root_length -= 1
+
+        create_platform(root_x, root_y, root_length, level)
+        root = store_platform(root_x, root_y, root_length, 0, platform_graph)
+        root["room_id"] = room_id
+        room_platforms.append(root)
+        all_platforms.append(root)
+        active_platforms = [root]
+
+        attempts = 0
+        while len(room_platforms) < room_target and attempts < max_attempts:
+            attempts += 1
+            if not active_platforms:
+                break
+
+            dx = random.choice([-4, -3, -2, 2, 3, 4])
+            dy = random.randint(-2, 2)
+            platform_length = random.randint(1, min(4, room_width))
+            parent = random.choice(active_platforms)
+
+            if dx < 0:
+                new_x = parent["x"] + dx - platform_length
+            else:
+                new_x = parent["x"] + dx + parent["length"]
+            new_y = parent["y"] + dy
+
+            if (
+                new_x < col_start
+                or new_x + platform_length > col_end
+                or new_y < row_start
+                or new_y >= row_end
+            ):
+                continue
+            if not all(level[new_y][x] == "." for x in range(new_x, new_x + platform_length)):
+                continue
+            if not valid_platform(new_x, new_y, platform_length, room_platforms):
+                continue
+
+            create_platform(new_x, new_y, platform_length, level)
+            platform = store_platform(
+                new_x, new_y, platform_length, 0, platform_graph
+            )
+            platform["room_id"] = room_id
+            room_platforms.append(platform)
+            all_platforms.append(platform)
+
+            parent["connected"] += 1
+            if parent["connected"] >= 2:
+                active_platforms.remove(parent)
+            active_platforms.append(platform)
+
+        platforms_by_room[room_id] = room_platforms
+
+    if all_platforms:
+        ellipses = create_ellipses(all_platforms, level)
+        create_jump_edges(platform_graph, ellipses)
+        prune_passing_edges(platform_graph, all_platforms)
+        create_platform_edges(all_platforms, platform_graph)
+
+    return level, platform_graph, platforms_by_room
