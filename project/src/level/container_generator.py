@@ -228,7 +228,7 @@ def create_jump_edges(graph, level):
         if node["left_node"]:
             destination_nodes.update(
                 simulate_jump(
-                    (player_pos[0] - 8, player_pos[1]), -1, level, graph, node.index
+                    (player_pos[0] - 12, player_pos[1]), -1, level, graph, node.index
                 )
             )
             destination_nodes.update(
@@ -238,14 +238,14 @@ def create_jump_edges(graph, level):
             )
             destination_nodes.update(
                 simulate_jump(
-                    (player_pos[0] + 22, player_pos[1]), -1, level, graph, node.index
+                    (player_pos[0] + 24, player_pos[1]), -1, level, graph, node.index
                 )
             )
 
         if node["right_node"]:
             destination_nodes.update(
                 simulate_jump(
-                    (player_pos[0] - 8, player_pos[1]), 1, level, graph, node.index
+                    (player_pos[0] - 12, player_pos[1]), 1, level, graph, node.index
                 )
             )
             destination_nodes.update(
@@ -255,7 +255,7 @@ def create_jump_edges(graph, level):
             )
             destination_nodes.update(
                 simulate_jump(
-                    (player_pos[0] + 22, player_pos[1]), 1, level, graph, node.index
+                    (player_pos[0] + 24, player_pos[1]), 1, level, graph, node.index
                 )
             )
 
@@ -290,7 +290,7 @@ def simulate_jump(start_pos, direction, level, graph, source_node):
                 if not (0 <= tile_y < len(level) and 0 <= tile_x < len(level[0])):
                     continue
 
-                if level[tile_y][tile_x] == "G":
+                if level[tile_y][tile_x] in ("G", "#"):
                     tile_rect = pygame.Rect(
                         tile_x * TILE_SIZE, tile_y * TILE_SIZE, TILE_SIZE, TILE_SIZE
                     )
@@ -363,7 +363,7 @@ def find_landing_node(player_rect, level, graph):
     # If the player lands on the left edge of the tile
     right_x = (player_rect.right - 1) // TILE_SIZE
 
-    for tile_y in range(player_y + 1, len(level)):
+    for tile_y in range(player_y, len(level)):
         for tile_x in {left_x, right_x}:
             if level[tile_y][tile_x] == "G":
                 if graph.node_exists((tile_x, tile_y - 1)):

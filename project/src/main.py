@@ -62,7 +62,7 @@ class Game:
             self.level.run()
 
             # Debugging and testing stuff
-            # draw_debug_grid(self.screen, self.layout)
+            draw_debug_grid(self.screen, self.layout)
             draw_graph_nodes(self.screen, self.graph)
             draw_edges(self.screen, self.graph)
             # draw_edge_ids(self.screen, self.graph)
