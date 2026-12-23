@@ -149,23 +149,6 @@ class Level:
                     player.rect.top = tile.rect.bottom
                     player.direction.y = 0
 
-    # def vertical_collision(self):
-    #     player = self.player
-
-    #     for tile in self.collision_sprites:
-    #         if tile.rect.colliderect(player.rect):
-
-    #             # landing
-    #             if player.direction.y > 0:
-    #                 player.rect.bottom = tile.rect.top
-    #                 player.direction.y = 0
-    #                 self.player.on_ground = True
-
-    #             # hitting ceiling
-    #             elif player.direction.y < 0:
-    #                 player.rect.top = tile.rect.bottom
-    #                 player.direction.y = 0
-
     def horizontal_collision(self):
         player = self.player
 

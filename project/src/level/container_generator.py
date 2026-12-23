@@ -5,6 +5,7 @@ from settings import (
     WINDOW_HEIGHT,
     WINDOW_WIDTH,
     TILE_SIZE,
+    PLAYER_SIZE,
     SPEED,
     JUMP_STRENGTH,
     GRAVITY,
@@ -87,26 +88,24 @@ def populate_container():
             continue
 
     create_landing_nodes_and_edges(platforms, graph, level)
-    ellipses = create_ellipses(platforms, level)
-    create_jump_edges(graph, ellipses)
-    prune_passing_edges(graph, platforms)
-    create_platform_edges(platforms, graph)
+    create_jump_edges(graph, level)
+    # prune_passing_edges(graph, platforms)
+    # create_platform_edges(platforms, graph)
 
     print("Total platforms: ", platform_count)
     print("Total attempts: ", attempts)
 
     print("Total nodes: ", graph.graph.vcount())
     print("Total edges: ", graph.graph.ecount())
-    print("Total ellipses: ", len(ellipses) * 3)
 
-    # nodes = graph.get_nodes()
-    # for node in nodes:
-    #     print(f"Neighbors of node {node.index}: {graph.get_node_neighbors(node.index)}")
-    #     # print(f"Attributes of node {node.index}: {node.attributes()}")
+    nodes = graph.get_nodes()
+    for node in nodes:
+        print(f"Neighbors of node {node.index}: {graph.get_node_neighbors(node.index)}")
+        # print(f"Attributes of node {node.index}: {node.attributes()}")
 
     level = ["".join(row) for row in level]
 
-    return level, graph, ellipses
+    return level, graph
 
 
 # PLATFORM MANAGEMENT
@@ -214,154 +213,168 @@ def create_platform_edges(platforms, graph):
                 node_index = temp.index
 
 
-def create_ellipses(platforms, level):
-    ellipses = []
+def create_jump_edges(graph, level):
+    nodes = [
+        node for node in graph.get_nodes() if node["left_node"] or node["right_node"]
+    ]
 
-    # Left node ellipses
-    for platform in platforms:
-        x = (platform["x"] - 3) * TILE_SIZE + TILE_SIZE // 2
-        y = platform["y"] * TILE_SIZE + TILE_SIZE // 2
-        ellipse = {
-            "source_tile_index": (platform["x"], platform["y"]),
-            "source_tile_pos": (platform["x_pos"], platform["y_pos"]),
-            "center": (x, y),
-            "widths": (TILE_SIZE * 7, TILE_SIZE * 6, TILE_SIZE * 5),
-            "heights": (TILE_SIZE * 9, TILE_SIZE * 8, TILE_SIZE * 7),
-        }
-        add_candidate_tiles(ellipse, level)
-        classify_candidate_tiles(ellipse)
-        ellipses.append(ellipse)
+    for node in nodes:
+        destination_nodes = set()
+        player_pos = (
+            node["pos"][0] * TILE_SIZE,
+            node["pos"][1] * TILE_SIZE + TILE_SIZE - PLAYER_SIZE[1],
+        )
 
-    # Right node ellipses
-    for platform in platforms:
-        x = ((platform["x"] + platform["length"] - 1) + 3) * TILE_SIZE + TILE_SIZE // 2
-        y = platform["y"] * TILE_SIZE + TILE_SIZE // 2
-        ellipse = {
-            "source_tile_index": (
-                platform["x"] + platform["length"] - 1,
-                platform["y"],
-            ),
-            "source_tile_pos": (
-                platform["x_pos"] + TILE_SIZE * (platform["length"] - 1),
-                platform["y_pos"],
-            ),
-            "center": (x, y),
-            "widths": (TILE_SIZE * 7, TILE_SIZE * 6, TILE_SIZE * 5),
-            "heights": (TILE_SIZE * 9, TILE_SIZE * 8, TILE_SIZE * 7),
-        }
-        add_candidate_tiles(ellipse, level)
-        classify_candidate_tiles(ellipse)
-        ellipses.append(ellipse)
+        if node["left_node"]:
+            destination_nodes.update(
+                simulate_jump(
+                    (player_pos[0] - 8, player_pos[1]), -1, level, graph, node.index
+                )
+            )
+            destination_nodes.update(
+                simulate_jump(
+                    (player_pos[0] + 6, player_pos[1]), -1, level, graph, node.index
+                )
+            )
+            destination_nodes.update(
+                simulate_jump(
+                    (player_pos[0] + 22, player_pos[1]), -1, level, graph, node.index
+                )
+            )
 
-    return ellipses
+        if node["right_node"]:
+            destination_nodes.update(
+                simulate_jump(
+                    (player_pos[0] - 8, player_pos[1]), 1, level, graph, node.index
+                )
+            )
+            destination_nodes.update(
+                simulate_jump(
+                    (player_pos[0] + 6, player_pos[1]), 1, level, graph, node.index
+                )
+            )
+            destination_nodes.update(
+                simulate_jump(
+                    (player_pos[0] + 22, player_pos[1]), 1, level, graph, node.index
+                )
+            )
 
+        for index in destination_nodes:
+            if not graph.edge_exists(node.index, index):
+                graph.create_edge(node.index, index, False)
 
-def add_candidate_tiles(ellipse, level):
-    source_x, source_y = ellipse["source_tile_index"]
-    center_x, center_y = ellipse["center"]
-
-    outer_width = ellipse["widths"][0]
-    outer_height = ellipse["heights"][0]
-
-    a = outer_width / 2
-    b = outer_height / 2
-
-    # Bounding rectangle of the outer ellipse
-    min_x = int((center_x - a) // TILE_SIZE)
-    max_x = int((center_x + a) // TILE_SIZE)
-
-    min_y = int((center_y - b) // TILE_SIZE)
-    max_y = int((center_y + b) // TILE_SIZE)
-
-    # Clamping rectangles to avoid indexing errors
-    min_x = max(0, min_x)
-    max_x = min(len(level[0]) - 1, max_x)
-
-    min_y = max(0, min_y)
-    max_y = min(len(level) - 1, max_y)
-
-    candidates = []
-
-    for tile_y in range(min_y, max_y + 1):
-        for tile_x in range(min_x, max_x + 1):
-            # If it is not a ground tile then ignore this position
-            if level[tile_y][tile_x] != "G":
-                continue
-
-            # Exclude tiles below the source
-            if tile_y > source_y:
-                continue
-
-            # Calculate tile centre in pixels
-            px = tile_x * TILE_SIZE + TILE_SIZE // 2
-            py = tile_y * TILE_SIZE + TILE_SIZE // 2
-
-            # Check whether tile centre lies inside outer ellipse
-            value = ((px - center_x) ** 2 / a**2) + ((py - center_y) ** 2 / b**2)
-
-            if value < 1:
-                candidates.append((tile_x, tile_y))
-
-    ellipse["candidate_tiles"] = candidates
+    pass
 
 
-def classify_candidate_tiles(ellipse):
-    source_x, source_y = ellipse["source_tile_index"]
-    center_x, center_y = ellipse["center"]
-    middle_width = ellipse["widths"][1]
-    middle_height = ellipse["heights"][1]
+def simulate_jump(start_pos, direction, level, graph, source_node):
+    player_rect = pygame.Rect(start_pos, PLAYER_SIZE)
 
-    a = middle_width / 2
-    b = middle_height / 2
+    start_y = player_rect.top
+    velocity_y = JUMP_STRENGTH
 
-    blocking_tiles = []
-    intermediate_tiles = []
+    previous_column = player_rect.centerx // TILE_SIZE
+    destination_nodes = set()
 
-    for tile_x, tile_y in ellipse["candidate_tiles"]:
+    while player_rect.top <= start_y:
 
-        px = tile_x * TILE_SIZE + TILE_SIZE // 2
-        py = tile_y * TILE_SIZE + TILE_SIZE // 2
+        # Horizontal movement
+        player_rect.x += direction * SPEED
 
-        value = ((px - center_x) ** 2 / a**2) + ((py - center_y) ** 2 / b**2)
-
-        if value >= 1 and tile_y != source_y:
-            blocking_tiles.append((tile_x, tile_y))
-        elif tile_x != source_x:
-            intermediate_tiles.append((tile_x, tile_y))
-
-    ellipse["blocking_tiles"] = blocking_tiles
-    ellipse["intermediate_tiles"] = intermediate_tiles
-    # print("Number of blocking tiles: ", len(ellipse["blocking_tiles"]))
-
-
-def create_jump_edges(graph, ellipses):
-    for ellipse in ellipses:
-        source_tile_x, source_tile_y = ellipse["source_tile_index"]
-        source_node = graph.get_node_by_pos((source_tile_x, source_tile_y - 1))
-
-        for tile_x, tile_y in ellipse["intermediate_tiles"]:
-            # if not graph.node_exists((tile_x, tile_y - 1)):
-            #     print("No destination node:", (tile_x, tile_y - 1))
-            #     continue
-
-            if graph.node_exists((tile_x, tile_y - 1)):
-                destination_node = graph.get_node_by_pos((tile_x, tile_y - 1))
-
-                if graph.edge_exists(source_node, destination_node):
+        # Horizontal collision
+        for tile_y in range(
+            player_rect.top // TILE_SIZE, (player_rect.bottom - 1) // TILE_SIZE + 1
+        ):
+            for tile_x in range(
+                player_rect.left // TILE_SIZE, (player_rect.right - 1) // TILE_SIZE + 1
+            ):
+                if not (0 <= tile_y < len(level) and 0 <= tile_x < len(level[0])):
                     continue
 
-                if destination_node["landing_node"] and not (
-                    destination_node["left_node"] or destination_node["right_node"]
-                ):
+                if level[tile_y][tile_x] == "G":
+                    tile_rect = pygame.Rect(
+                        tile_x * TILE_SIZE, tile_y * TILE_SIZE, TILE_SIZE, TILE_SIZE
+                    )
+
+                    if player_rect.colliderect(tile_rect):
+                        if direction > 0:
+                            player_rect.right = tile_rect.left
+                        else:
+                            player_rect.left = tile_rect.right
+
+        # Apply gravity and vertical movement
+        previous_bottom = player_rect.bottom
+        velocity_y += GRAVITY
+        player_rect.y += velocity_y
+
+        # Check whether the player entered a new column
+        current_column = player_rect.centerx // TILE_SIZE
+
+        if current_column != previous_column:
+            landing_node = find_landing_node(player_rect, level, graph)
+
+            if landing_node is not None and landing_node.index != source_node:
+                destination_nodes.add(landing_node.index)
+
+            previous_column = current_column
+
+        # Vertical collision
+        landed = False
+
+        for tile_y in range(
+            player_rect.top // TILE_SIZE, (player_rect.bottom - 1) // TILE_SIZE + 1
+        ):
+            for tile_x in range(
+                player_rect.left // TILE_SIZE, (player_rect.right - 1) // TILE_SIZE + 1
+            ):
+                if not (0 <= tile_y < len(level) and 0 <= tile_x < len(level[0])):
                     continue
 
-                if abs(tile_x - source_tile_x) == 6 and tile_y == source_tile_y:
-                    if len(ellipse["blocking_tiles"]) == 0:
-                        graph.create_edge(source_node, destination_node)
-                    else:
-                        continue
+                if level[tile_y][tile_x] in ("G"):
+                    tile_rect = pygame.Rect(
+                        tile_x * TILE_SIZE, tile_y * TILE_SIZE, TILE_SIZE, TILE_SIZE
+                    )
+
+                    if player_rect.colliderect(tile_rect):
+
+                        if velocity_y > 0:
+                            player_rect.bottom = tile_rect.top
+                            landed = True
+                            break
+
+                        elif velocity_y < 0:
+                            player_rect.top = tile_rect.bottom
+                            velocity_y = 0
+
+            if landed:
+                break
+
+        if landed:
+            break
+
+    return destination_nodes
+
+
+def find_landing_node(player_rect, level, graph):
+    player_y = player_rect.bottom // TILE_SIZE
+
+    # If the player lands on the right edge of the tile
+    left_x = player_rect.left // TILE_SIZE
+
+    # If the player lands on the left edge of the tile
+    right_x = (player_rect.right - 1) // TILE_SIZE
+
+    for tile_y in range(player_y + 1, len(level)):
+        for tile_x in {left_x, right_x}:
+            if level[tile_y][tile_x] == "G":
+                if graph.node_exists((tile_x, tile_y - 1)):
+                    print(
+                        f"landing node : {graph.get_node_by_pos((tile_x, tile_y-1)).index}"
+                    )
+                    return graph.get_node_by_pos((tile_x, tile_y - 1))
                 else:
-                    graph.create_edge(source_node, destination_node)
+                    return None
+
+    return None
 
 
 # This function prunes edges that passes through platforms
