@@ -41,6 +41,7 @@ class Game:
         self.layout = layout
         self.level = Level(layout)
         self.graph = graph
+        self.level_number = 1
 
         # Static Levels
         # self.level = Level(LEVEL_0)
@@ -62,7 +63,7 @@ class Game:
             self.level.run()
 
             # Debugging and testing stuff
-            draw_debug_grid(self.screen, self.layout)
+            # draw_debug_grid(self.screen, self.layout)
             draw_graph_nodes(self.screen, self.graph)
             draw_edges(self.screen, self.graph)
             # draw_edge_ids(self.screen, self.graph)
@@ -72,6 +73,8 @@ class Game:
             self.clock.tick(FPS)
 
     def regenerate_level(self):
+        self.level_number += 1
+        print(f"\n\n\nLevel number: {self.level_number}")
         layout, graph = populate_container()
         self.level = Level(layout)
         self.graph = graph

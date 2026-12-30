@@ -89,8 +89,8 @@ def populate_container():
 
     create_landing_nodes_and_edges(platforms, graph, level)
     create_jump_edges(graph, level)
-    # prune_passing_edges(graph, platforms)
-    # create_platform_edges(platforms, graph)
+    prune_passing_edges(graph, platforms)
+    create_platform_edges(platforms, graph)
 
     print("Total platforms: ", platform_count)
     print("Total attempts: ", attempts)
@@ -201,7 +201,7 @@ def create_landing_nodes_and_edges(platforms, graph, level):
                 break
 
 
-# Connects all the nodes on each platform via bidirectional edges
+# Connects all the nodes on each platform via bidirectional edges.
 def create_platform_edges(platforms, graph):
     for platform in platforms:
         node_index = platform["left_node"]
@@ -213,6 +213,7 @@ def create_platform_edges(platforms, graph):
                 node_index = temp.index
 
 
+# This function creates edges between platforms by simulating jumps from the edge nodes of each platform.
 def create_jump_edges(graph, level):
     nodes = [
         node for node in graph.get_nodes() if node["left_node"] or node["right_node"]
@@ -220,52 +221,32 @@ def create_jump_edges(graph, level):
 
     for node in nodes:
         destination_nodes = set()
+
         player_pos = (
             node["pos"][0] * TILE_SIZE,
             node["pos"][1] * TILE_SIZE + TILE_SIZE - PLAYER_SIZE[1],
         )
 
-        if node["left_node"]:
+        # Test different starting positions
+        for offset in range(-PLAYER_SIZE[0] + 1, TILE_SIZE):
+            start_pos = (player_pos[0] + offset, player_pos[1])
+
+            # Jump left
             destination_nodes.update(
-                simulate_jump(
-                    (player_pos[0] - 12, player_pos[1]), -1, level, graph, node.index
-                )
-            )
-            destination_nodes.update(
-                simulate_jump(
-                    (player_pos[0] + 6, player_pos[1]), -1, level, graph, node.index
-                )
-            )
-            destination_nodes.update(
-                simulate_jump(
-                    (player_pos[0] + 24, player_pos[1]), -1, level, graph, node.index
-                )
+                simulate_jump(start_pos, -1, level, graph, node.index)
             )
 
-        if node["right_node"]:
+            # Jump right
             destination_nodes.update(
-                simulate_jump(
-                    (player_pos[0] - 12, player_pos[1]), 1, level, graph, node.index
-                )
-            )
-            destination_nodes.update(
-                simulate_jump(
-                    (player_pos[0] + 6, player_pos[1]), 1, level, graph, node.index
-                )
-            )
-            destination_nodes.update(
-                simulate_jump(
-                    (player_pos[0] + 24, player_pos[1]), 1, level, graph, node.index
-                )
+                simulate_jump(start_pos, 1, level, graph, node.index)
             )
 
         for index in destination_nodes:
             if not graph.edge_exists(node.index, index):
                 graph.create_edge(node.index, index, False)
 
-    pass
 
-
+# This function simulates the player's jump(taking into account for collisions) as per the given position and direction for the given level.
 def simulate_jump(start_pos, direction, level, graph, source_node):
     player_rect = pygame.Rect(start_pos, PLAYER_SIZE)
 
@@ -275,7 +256,8 @@ def simulate_jump(start_pos, direction, level, graph, source_node):
     previous_column = player_rect.centerx // TILE_SIZE
     destination_nodes = set()
 
-    while player_rect.top <= start_y:
+    # while player_rect.top <= start_y:
+    while True:
 
         # Horizontal movement
         player_rect.x += direction * SPEED
@@ -329,7 +311,7 @@ def simulate_jump(start_pos, direction, level, graph, source_node):
                 if not (0 <= tile_y < len(level) and 0 <= tile_x < len(level[0])):
                     continue
 
-                if level[tile_y][tile_x] in ("G"):
+                if level[tile_y][tile_x] in ("G", "#"):
                     tile_rect = pygame.Rect(
                         tile_x * TILE_SIZE, tile_y * TILE_SIZE, TILE_SIZE, TILE_SIZE
                     )
@@ -354,6 +336,7 @@ def simulate_jump(start_pos, direction, level, graph, source_node):
     return destination_nodes
 
 
+# This function searches the column where(and below) the player's rectangle is to find landing spots (simulating if the player decides to stop moving mid air)
 def find_landing_node(player_rect, level, graph):
     player_y = player_rect.bottom // TILE_SIZE
 
@@ -367,9 +350,6 @@ def find_landing_node(player_rect, level, graph):
         for tile_x in {left_x, right_x}:
             if level[tile_y][tile_x] == "G":
                 if graph.node_exists((tile_x, tile_y - 1)):
-                    print(
-                        f"landing node : {graph.get_node_by_pos((tile_x, tile_y-1)).index}"
-                    )
                     return graph.get_node_by_pos((tile_x, tile_y - 1))
                 else:
                     return None
