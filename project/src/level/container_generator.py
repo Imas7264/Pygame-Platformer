@@ -48,10 +48,11 @@ def populate_container():
         platform,
     ]
 
-    platform_count = random.randint(8, 12)
+    # platform_count = random.randint(15, 20)
+    platform_count = 15
 
     attempts = 0
-    while len(platforms) <= platform_count - 1 and attempts <= 100:
+    while len(platforms) <= platform_count - 1:
         attempts += 1
 
         dx = random.choice([-4, -3, -2, 2, 3, 4])
@@ -88,11 +89,15 @@ def populate_container():
             continue
 
     create_landing_nodes_and_edges(platforms, graph, level)
-    create_jump_edges(graph, level)
-    prune_passing_edges(graph, platforms)
     create_platform_edges(platforms, graph)
+    create_jump_edges(graph, level)
+    # prune_passing_edges(graph, platforms)
 
-    print("Total platforms: ", platform_count)
+    print(
+        f"All platforms reachable?: {check_reachability(graph, platforms[0]["left_node"])}"
+    )
+
+    print("Total platforms: ", len(platforms))
     print("Total attempts: ", attempts)
 
     print("Total nodes: ", graph.graph.vcount())
@@ -171,34 +176,36 @@ def store_platform(x, y, length, connected, graph):
 def create_landing_nodes_and_edges(platforms, graph, level):
     for platform in platforms:
         node = graph.get_node_by_id(platform["left_node"])
-        x = node["pos"][0] - 1
+        xs = (node["pos"][0], node["pos"][0] - 1)
 
-        for y in range(node["pos"][1] + 1, HEIGHT):
-            if level[y][x] == "G":
-                if not graph.node_exists((x, y - 1)):
-                    landing_node = graph.create_node((x, y - 1), landing=True)
-                else:
-                    landing_node = graph.get_node_by_pos((x, y - 1))
-                    landing_node["landing_node"] = True
+        for x in xs:
+            for y in range(node["pos"][1] + 2, HEIGHT):
+                if level[y][x] == "G":
+                    if not graph.node_exists((x, y - 1)):
+                        landing_node = graph.create_node((x, y - 1), landing=True)
+                    else:
+                        landing_node = graph.get_node_by_pos((x, y - 1))
+                        landing_node["landing_node"] = True
 
-                bidirectional = abs(y - node["pos"][1]) <= 4
-                graph.create_edge(node.index, landing_node.index, bidirectional)
-                break
+                    bidirectional = abs(y - node["pos"][1]) <= 4
+                    graph.create_edge(node.index, landing_node.index, bidirectional)
+                    break
 
         node = graph.get_node_by_id(platform["right_node"])
-        x = node["pos"][0] + 1
+        xs = (node["pos"][0], node["pos"][0] + 1)
 
-        for y in range(node["pos"][1] + 1, HEIGHT):
-            if level[y][x] == "G":
-                if not graph.node_exists((x, y - 1)):
-                    landing_node = graph.create_node((x, y - 1), landing=True)
-                else:
-                    landing_node = graph.get_node_by_pos((x, y - 1))
-                    landing_node["landing_node"] = True
+        for x in xs:
+            for y in range(node["pos"][1] + 2, HEIGHT):
+                if level[y][x] == "G":
+                    if not graph.node_exists((x, y - 1)):
+                        landing_node = graph.create_node((x, y - 1), landing=True)
+                    else:
+                        landing_node = graph.get_node_by_pos((x, y - 1))
+                        landing_node["landing_node"] = True
 
-                bidirectional = abs(y - node["pos"][1]) <= 4
-                graph.create_edge(node.index, landing_node.index, bidirectional)
-                break
+                    bidirectional = abs(y - node["pos"][1]) <= 4
+                    graph.create_edge(node.index, landing_node.index, bidirectional)
+                    break
 
 
 # Connects all the nodes on each platform via bidirectional edges.
@@ -380,10 +387,10 @@ def prune_passing_edges(graph, platforms):
                 else:
                     if graph.edge_exists(left_node.index, node.index):
                         graph.delete_edge(left_node.index, node.index)
-                        print(f"Pruned edge {left_node.index}->{node.index}")
+                        # print(f"Pruned edge {left_node.index}->{node.index}")
 
                     if graph.edge_exists(node.index, left_node.index):
-                        print(f"Pruned edge {node.index}->{left_node.index}")
+                        # print(f"Pruned edge {node.index}->{left_node.index}")
                         graph.delete_edge(node.index, left_node.index)
 
         # Pruning edges from right node
@@ -399,3 +406,21 @@ def prune_passing_edges(graph, platforms):
 
                     if graph.edge_exists(node.index, right_node.index):
                         graph.delete_edge(node.index, right_node.index)
+
+
+def check_reachability(graph, start_node):
+    all_nodes = set(node.index for node in graph.get_nodes())
+
+    reachable_nodes = graph.apply_bfs(start_node, mode="OUT")
+    returnable_nodes = graph.apply_bfs(start_node, mode="IN")
+
+    unreachable_nodes = all_nodes - reachable_nodes
+    suicide_nodes = reachable_nodes - returnable_nodes
+
+    if len(unreachable_nodes) == 0 and len(suicide_nodes) == 0:
+        return True
+
+    print(f"Unreachable nodes: {unreachable_nodes}")
+    print(f"Suicide nodes: {suicide_nodes}")
+
+    return False
