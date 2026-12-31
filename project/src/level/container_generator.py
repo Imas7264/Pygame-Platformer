@@ -172,12 +172,12 @@ def store_platform(x, y, length, connected, graph):
 
 
 # GRAPH MANAGEMENT
-# Creates graph nodes at the end of platforms and on tiles where the player can reach by falling straight down(landing nodes) and connect the landing nodes to source via graph edges
+# Creates graph nodes(landing nodes) at the end of platforms and on tiles where the player can reach by falling straight down and with one tile adjacent to the starting tile and connect the landing nodes to source via graph edges.
 def create_landing_nodes_and_edges(platforms, graph, level):
     for platform in platforms:
+        # Falling from the left node
         node = graph.get_node_by_id(platform["left_node"])
         xs = (node["pos"][0], node["pos"][0] - 1)
-
         for x in xs:
             for y in range(node["pos"][1] + 2, HEIGHT):
                 if level[y][x] == "G":
@@ -191,9 +191,9 @@ def create_landing_nodes_and_edges(platforms, graph, level):
                     graph.create_edge(node.index, landing_node.index, bidirectional)
                     break
 
+        # Falling from the right node
         node = graph.get_node_by_id(platform["right_node"])
         xs = (node["pos"][0], node["pos"][0] + 1)
-
         for x in xs:
             for y in range(node["pos"][1] + 2, HEIGHT):
                 if level[y][x] == "G":
@@ -408,6 +408,7 @@ def prune_passing_edges(graph, platforms):
                         graph.delete_edge(node.index, right_node.index)
 
 
+# This function applies BFS on the graph created to determine whether all the platforms/nodes are travesable or not(detecting disconnected and suicide valleys(spider trap kind of concept) components)
 def check_reachability(graph, start_node):
     all_nodes = set(node.index for node in graph.get_nodes())
 
