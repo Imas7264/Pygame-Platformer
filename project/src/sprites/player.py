@@ -1,5 +1,5 @@
 import pygame
-from settings import vector, SPEED, JUMP_STRENGTH, GRAVITY
+from settings import vector, PLAYER_SIZE, SPEED, JUMP_STRENGTH, GRAVITY
 
 
 class Player(pygame.sprite.Sprite):
@@ -7,7 +7,7 @@ class Player(pygame.sprite.Sprite):
         super().__init__()
 
         # visual settings
-        self.image = pygame.Surface((18, 24))
+        self.image = pygame.Surface(PLAYER_SIZE)
         self.image.fill("dodgerblue")
         self.rect = self.image.get_rect(topleft=pos)
 

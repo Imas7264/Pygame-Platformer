@@ -42,10 +42,13 @@ class LevelGraph:
         return None
 
     def get_node_neighbors(self, node_id):
-        return list(set(self.graph.neighbors(node_id)))
+        return list(set(self.graph.neighbors(node_id, mode="out")))
 
     def delete_edge(self, source, destination):
         self.graph.delete_edges([(source, destination)])
+
+    def apply_bfs(self, start_node, mode="OUT"):
+        return set(self.graph.bfs(start_node, mode=mode)[0])
 
 
 # graph = LevelGraph()
